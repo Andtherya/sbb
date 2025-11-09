@@ -1,46 +1,47 @@
-name: Build Sing-box
+name: Build sing-box 1.12.12 (Static)
 
 on:
+  workflow_dispatch:  # 手动触发
   push:
-    branches:
-      - main
+    branches: [ main ]
 
 jobs:
   build:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        arch: [amd64, arm64]  # 选择 amd64 和 arm64 架构
+        arch: [amd64, arm64]
+
     steps:
-      - name: Checkout Sing-box Repository
-        uses: actions/checkout@v3
+      - name: Checkout sing-box source code v1.12.12
+        uses: actions/checkout@v4
         with:
-          repository: "sing-box/sing-box"  # 拉取 Sing-box 仓库的最新代码
+          repository: SagerNet/sing-box
+          ref: v1.12.12  # 指定版本
 
       - name: Set up Go environment
-        uses: actions/setup-go@v3
+        uses: actions/setup-go@v5
         with:
-          go-version: '1.20'  # 设置 Go 版本
+          go-version: '1.22.x'  # 官方推荐版本 >= 1.22
 
-      - name: Install dependencies
+      - name: Clean and verify go modules
         run: |
-          sudo apt-get update
-          sudo apt-get install -y build-essential
+          go mod tidy
+          go mod download
 
-      - name: Initialize Go module
+      - name: Build static sing-box binary
         run: |
-          go mod tidy  # 确保依赖已整理
+          mkdir -p build
+          CGO_ENABLED=0 GOOS=linux GOARCH=${{ matrix.arch }} \
+          go build -trimpath -ldflags="-s -w -buildid=" -o build/sing-box-${{ matrix.arch }} ./cmd/sing-box
 
-      - name: Build Sing-box
+      - name: Strip binary to minimize size
         run: |
-          CGO_ENABLED=0 GOOS=linux GOARCH=${{ matrix.arch }} go build -a -installsuffix cgo -o singbox-${{ matrix.arch }}.out
+          strip build/sing-box-${{ matrix.arch }} || true
+          ls -lh build/
 
-      - name: Optimize Binary (Strip Unnecessary Debugging Information)
-        run: |
-          strip singbox-${{ matrix.arch }}.out
-
-      - name: Upload Artifacts
+      - name: Upload compiled binary
         uses: actions/upload-artifact@v4
         with:
-          name: singbox-${{ matrix.arch }}
-          path: singbox-${{ matrix.arch }}.out
+          name: sing-box-${{ matrix.arch }}
+          path: build/sing-box-${{ matrix.arch }}
